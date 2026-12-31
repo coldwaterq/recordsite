@@ -226,9 +226,15 @@ def record(url: str, out: Path, service: Service, *, speed: float = 1.5,
             if facts.get("height", 0) > best:
                 best, since = facts["height"], time.time()
             time.sleep(0.5)
-        facts = browser.js("window.__rec.prepare()", timeout=40)
+        captioned = service.subtitles(browser) if service.subtitles else None
+        total = service.to_start(browser) if service.to_start else None
+        facts = browser.js(f"window.__rec.prepare({json.dumps(total is not None)})",
+                           timeout=40)
+        # A length read off the timeline is in whole seconds.
+        until = length or (total - 0.5 if total else None)
+        total = total or facts["duration"]
         say(f"{out.stem}: {facts['width']}x{facts['height']}, "
-            f"{facts['duration'] / 60:.0f} min, playing at {speed:g}x")
+            f"{total / 60:.0f} min, playing at {speed:g}x")
         capture = folder / "capture.mkv"
         capturing = time.time()
         sound = folder / "sound.mka"
@@ -243,7 +249,7 @@ def record(url: str, out: Path, service: Service, *, speed: float = 1.5,
             if time.time() - capturing > 45 or gone():
                 raise RecordError("the capture cannot keep up: record fewer at once")
             time.sleep(0.1)
-        browser.js(f"window.__rec.start({speed}, {length or 'null'})", gesture=True)
+        browser.js(f"window.__rec.start({speed}, {until or 'null'})", gesture=True)
         moved, last, heights = time.time(), None, set()
         while True:
             time.sleep(1)
@@ -279,15 +285,15 @@ def record(url: str, out: Path, service: Service, *, speed: float = 1.5,
         for part in (capture, sound):
             finish.check_length(part, time.time() - capturing)
         played = facts["last"] - facts["first"]
-        if not length and played < facts["duration"] * 0.97:
-            raise RecordError(f"only {played:.0f}s of {facts['duration']:.0f}s played "
+        if not length and played < total * 0.97:
+            raise RecordError(f"only {played:.0f}s of {total:.0f}s played "
                               f"({facts['done']})")
         pieces = finish.build(capture, sound, out, speed=speed, source_fps=fps, cues=cues, began=began,
                              encoder=final, sound_delay=SOUND_DELAY, env=gpu_env())
         return {"file": str(out), "seconds": played, "source_heights": sorted(heights),
                 "source_fps": round(fps, 3), "stalls": facts["stalls"],
                 "dropped_frames": facts["dropped"],
-                "subtitles": len(cues),
+                "subtitles": len(cues), "captions_offered": captioned,
                 "pieces": pieces, "encoder": final[1], "encoder_lag": round(lag, 1), "ended": facts["done"]}
     except BaseException:
         keep = keep or (folder / "capture.mkv").exists()

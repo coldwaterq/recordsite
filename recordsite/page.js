@@ -49,7 +49,7 @@
   const FILL = 'position:fixed;inset:0;width:100vw;height:100vh;max-width:none;' +
     'max-height:none;margin:0;padding:0;border:0;transform:none;opacity:1;' +
     'visibility:visible;cursor:none;';
-  rec.prepare = async () => {
+  rec.prepare = async atStart => {
     const v = rec.video = rec.find();
     if (!v) throw new Error('no video on the page');
     v.pause();
@@ -63,12 +63,15 @@
     }
     v.showPopover();
     cover(true);
-    if (v.currentTime > 0.05) {
+    // A player already sent to its start has it as the first of its buffer.
+    const start = atStart ? v.buffered.start(0) : 0;
+    if (v.currentTime > start + 0.02) {
       const sought = new Promise(ok => v.addEventListener('seeked', ok, {once: true}));
-      v.currentTime = 0;
+      v.currentTime = start;
       await Promise.race([sought, new Promise(ok => setTimeout(ok, 15000))]);
     }
-    if (v.currentTime > 1) throw new Error('the player would not go back to the start');
+    if (Math.abs(v.currentTime - start) > 1)
+      throw new Error('the player would not go back to the start');
     return rec.facts();
   };
   const shown = () => {

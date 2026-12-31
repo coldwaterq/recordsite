@@ -8,6 +8,9 @@ not work around a service's resolution limits or blocked capture: you get what
 the site gives this browser. The finished file is always 1920x1080, but if the
 site sent 720p it is enlarged 720p. `source_heights` in the result says which.
 
+Disney+ sent this browser 854x480 for both titles tried on 2026-12-31, one of
+them an HD series, so its recordings are enlarged 480p.
+
 Know your local copyright law and the service's terms before using this; most
 services' terms forbid recording.
 
@@ -16,8 +19,9 @@ services' terms forbid recording.
     wsl --install Ubuntu-24.04 --name recordsite --no-launch
     wsl -d recordsite -u root -- bash env/setup.sh
 
-Then sign in, once for each service. A Chrome window opens; sign in, play
-something with subtitles switched on, and close the window:
+Then sign in, once for each service. A Chrome window opens; sign in, pick a
+profile and close the window. The recorder turns English subtitles on itself,
+in that profile:
 
     wsl -d recordsite -u recorder -- python3 -m recordsite login disneyplus
 
@@ -56,7 +60,8 @@ service's own limit on streams at once also counts.
   is not moving, which marks buffering for cutting out.
 - `record.py` gives each recording its own screen, sound device and browser.
 - `finish.py` cuts, gives every picture its slot, restores the speed and encodes.
-- `services.py` is what differs between sites. Disney+ is the only one so far.
+- `services.py` is what differs between sites. Disney+ is the only one so far;
+  `disneyplus.py` works its player's subtitle menu and timeline.
 
 ## Tests
 
