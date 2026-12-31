@@ -1,39 +1,72 @@
 # recordsite
 
-This will record a site using a webdriver to control firefox running in a docker container that records the screen and audio. The quality will be limitted because Linux doesn't have perfect DRM support, and the final product is a recording of a stream, so there will likley be tearing, and in some ocasions desynced audio may occur. In my testing audio works most of the time, so a bad recording can be restarted and get a result. This will also take the runtime of the thing being recorded to record plus a bit for transcoding, setup and teardown, so it isn't quick.
+Records a web player by playing it in Chrome on a virtual screen and capturing
+the picture and sound, then saves the captions the page showed as subtitles.
 
-Please be consious of how you use this software and do not violate your local copyright laws. If you don't know if this would be illegal to run in your jurisdiction consult a lawyer, I am not one.
+It plays pages the way a viewer does. It does not decrypt anything, and it does
+not work around a service's resolution limits or blocked capture: you get what
+the site gives this browser. The finished file is always 1920x1080, but if the
+site sent 720p it is enlarged 720p. `source_heights` in the result says which.
 
-## Requirements
-* A D:\\dvr is where I stored my recordings, if you don't do that, then you shall need to update main.go to point where you want the files saved.
-* When you sign in the first time, you also have to enable DRM, after signing it try watching a video, do what it needs to play and once it's able to play for you, it should work for recording as well. I do tend to give it a seccond to sync to the profile though, just to be safe.
-* RealVNC is required to sign in
-* Selenium `pip install selenium`
+Disney+ sent this browser 854x480 for both titles tried on 2026-12-31, one of
+them an HD series, so its recordings are enlarged 480p.
 
-## Running as a standalone
-in main.go
-change `package recordsite` to `package main`
-uncomment
+Know your local copyright law and the service's terms before using this; most
+services' terms forbid recording.
 
-    // // Main - called as recordsite.exe test_youtube defranco.mp4 https://www.youtube.com/watch?v=ovpVWuuUgJg tv
-    // func main() {
-    // 	service := os.Args[1]
-    // 	name := os.Args[2]
-    // 	url := os.Args[3]
-    // 	isTv := os.Args[4]
+## Set up (Windows, WSL 2)
 
-comment out
+    wsl --install Ubuntu-24.04 --name recordsite --no-launch
+    wsl -d recordsite -u root -- bash env/setup.sh
 
-    // Test is for testing that this code is working.
-    func Test() {
-        service :="test_youtube"
-        name := "defranco %(title)s.mp4"
-        url := "https://www.youtube.com/watch?v=ovpVWuuUgJg"
-        isTv := "tv"
+Then sign in, once for each service. A Chrome window opens; sign in, pick a
+profile and close the window. The recorder turns English subtitles on itself,
+in that profile:
 
-## Modifications and tweaking (adding or updating a sites support)
-This takes effort to keep running, most sites don't want it to work and I am not maintaining it but you can submit pull requests if you please. However this is the process of updating it if you please.
+    wsl -d recordsite -u recorder -- python3 -m recordsite login disneyplus
 
-* main.go - getPythonFile controlls most of the parameters you would need to tweak. such as what indicates a video started playing, what must be clicked to start playing, and what keypresses are required to start playing.
-* All sessions run VNC, this does not have audio, however you can see exactly what the script is doing when it is recording. If something has to be clicked you can "right click" and choose "inspect element" to see it's class name or id, or other identifying information.
-* ffmpeg and vlc settings can be tweaked for all kinds of outcomes, but these are the best I have found in my testing
+The sign-in is kept in `/home/recorder/.recordsite`, readable by that account
+only. A recording works on a copy, which is deleted when it ends.
+
+## Record
+
+    wsl -d recordsite -u recorder -- python3 -m recordsite record --at-once 2 \
+        "Show - S01E01.mp4=https://www.disneyplus.com/play/..." \
+        "Show - S01E02.mp4=https://www.disneyplus.com/play/..."
+
+`--length 60` records only the first minute, for a trial. Subtitles land beside
+the video as `.en.srt`; the name assumes the captions chosen are English.
+
+## Speed
+
+A video is played fast and slowed down afterwards. Chrome speeds sound up at
+48 kHz, so playing fast costs the highest sounds:
+
+| `--speed` | Sound kept up to |
+|---|---|
+| 1 | 24 kHz |
+| 1.5 (default) | 16 kHz |
+| 2 | 12 kHz: fine for speech, dull for music |
+
+With `--at-once 2` at 1.5x that is three hours of video an hour. Three at once
+loses a few more pictures, four a quarter of them (20-thread machine). The
+service's own limit on streams at once also counts.
+
+## How it works
+
+- `browser.py` drives Chrome over a pipe, so no debugging port is open.
+- `page.js` puts the video above the player's controls and captions, reads the
+  captions as they appear, and covers the screen in magenta whenever the video
+  is not moving, which marks buffering for cutting out.
+- `record.py` gives each recording its own screen, sound device and browser.
+- `finish.py` cuts, gives every picture its slot, restores the speed and encodes.
+- `services.py` is what differs between sites. Disney+ is the only one so far;
+  `disneyplus.py` works its player's subtitle menu and timeline.
+
+## Tests
+
+    python -m unittest tests.test_finish
+    wsl -d recordsite -u recorder -- python3 -m tests.check_recording 1.5 2
+
+The second records a local page (speed, how many at once) and measures frames,
+sound offset and captions. `tests/calibrate.py` measures the fixed delays.
