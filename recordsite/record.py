@@ -24,8 +24,10 @@ SIZE = (1920, 1080)
 #: as Chrome allows for more delay than the virtual device has. Measured with
 #: tests/calibrate.py: 30 to 55 ms.
 SOUND_DELAY = -0.05
+# Never "*.log": Chrome keeps the newest of a site's saved data, sign-ins
+# among it, in files named so.
 _NOT_COPIED = shutil.ignore_patterns(
-    "Singleton*", "Cache", "Code Cache", "GPUCache", "DawnCache", "*.log",
+    "Singleton*", "Cache", "Code Cache", "GPUCache", "DawnCache",
     "Crashpad", "ShaderCache", "GrShaderCache", "GraphiteDawnCache")
 
 
